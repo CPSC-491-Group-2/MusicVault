@@ -10,6 +10,7 @@ from app.routes.user import user_bp
 from app.routes.spotify import spotify_bp
 from app.routes.account import account_bp
 from app.routes.recommendation import recommendation_bp
+from app.routes.swipe import swipe_bp
 
 
 def create_app():
@@ -46,6 +47,11 @@ def create_app():
 
     api.register_blueprint(
         recommendation_bp,
+        url_prefix="/api/v1",
+    )
+
+    api.register_blueprint(
+        swipe_bp,
         url_prefix="/api/v1",
     )
 
