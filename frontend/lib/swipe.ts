@@ -1,3 +1,4 @@
+
 export type SwipeSong = {
   id: string;
   title: string;
@@ -60,9 +61,28 @@ export type SwipeResult =
       error: DiscoveryError;
     };
 
-export const DISCOVERY_MOCKS_ENABLED =
-  process.env.NEXT_PUBLIC_DISCOVERY_MOCKS === "1" ||
-  !process.env.NEXT_PUBLIC_DISCOVERY_MOCKS;
+// =========================================================
+// 1. Independent Mock Configuration
+// =========================================================
+
+const LEGACY_MOCKS = process.env.NEXT_PUBLIC_DISCOVERY_MOCKS;
+
+function resolveMockMode(value: string | undefined): boolean {
+  if (value === "1") return true;
+  if (value === "0") return false;
+
+  return LEGACY_MOCKS === "1" || !LEGACY_MOCKS;
+}
+
+// Controls personalized Discovery Engine recommendations.
+export const DECK_MOCKS_ENABLED = resolveMockMode(
+  process.env.NEXT_PUBLIC_DECK_MOCKS,
+);
+
+// Controls keep, pass, and skip submissions.
+export const SWIPE_MOCKS_ENABLED = resolveMockMode(
+  process.env.NEXT_PUBLIC_SWIPE_MOCKS,
+);
 
 const DISCOVERY_ERROR_MESSAGES: Record<DiscoveryError, string> = {
   unauthorized: "Sign in to keep tuning your recommendations.",
@@ -82,6 +102,10 @@ function randomMockDelay(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// =========================================================
+// 2. Retrieve Discovery Deck
+// =========================================================
+
 export async function getDeck(
   options: {
     limit?: number;
@@ -92,8 +116,9 @@ export async function getDeck(
   const limit = options.limit ?? 10;
   const exclude = new Set(options.exclude ?? []);
 
-  if (DISCOVERY_MOCKS_ENABLED) {
+  if (DECK_MOCKS_ENABLED) {
     await randomMockDelay();
+
     const { DECK_POOL, songsForArtist } = await import(
       "@/data/discovery-mocks/song-pool"
     );
@@ -101,10 +126,13 @@ export async function getDeck(
     const seedSlug = options.seed?.startsWith(SEED_ARTIST_PREFIX)
       ? options.seed.slice(SEED_ARTIST_PREFIX.length)
       : null;
+
     const seeded = seedSlug ? songsForArtist(seedSlug) : [];
-    const ordered = seeded.length > 0
-      ? [...seeded, ...DECK_POOL.filter((item) => !seeded.includes(item))]
-      : DECK_POOL;
+
+    const ordered =
+      seeded.length > 0
+        ? [...seeded, ...DECK_POOL.filter((item) => !seeded.includes(item))]
+        : DECK_POOL;
 
     const items = ordered
       .filter((item) => !exclude.has(item.song.id))
@@ -112,39 +140,58 @@ export async function getDeck(
 
     return {
       ok: true,
-      data: { items, algorithm_version: ALGORITHM_VERSION },
+      data: {
+        items,
+        algorithm_version: ALGORITHM_VERSION,
+      },
     };
   }
 
   try {
     const params = new URLSearchParams();
+
     params.set("limit", String(limit));
+
     if (exclude.size > 0) {
       params.set("exclude", [...exclude].join(","));
     }
+
     if (options.seed) {
       params.set("seed", options.seed);
     }
 
-    const response = await fetch(`/api/v1/swipe/deck?${params.toString()}`, {
-      method: "GET",
-      credentials: "same-origin",
-    });
+    const response = await fetch(
+      `/api/v1/swipe/deck?${params.toString()}`,
+      {
+        method: "GET",
+        credentials: "same-origin",
+      },
+    );
 
     if (response.ok) {
-      return { ok: true, data: await response.json() };
+      return {
+        ok: true,
+        data: await response.json(),
+      };
     }
+
     if (response.status === 401) {
       return { ok: false, error: "unauthorized" };
     }
+
     if (response.status >= 500) {
       return { ok: false, error: "service_unavailable" };
     }
+
     return { ok: false, error: "unknown" };
   } catch {
     return { ok: false, error: "service_unavailable" };
   }
 }
+
+// =========================================================
+// 3. Record Swipe Actions
+// =========================================================
 
 const PREFERENCE_TYPE_BY_ACTION: Record<SwipeAction, string> = {
   keep: "liked",
@@ -153,14 +200,23 @@ const PREFERENCE_TYPE_BY_ACTION: Record<SwipeAction, string> = {
 };
 
 export async function postSwipe(
-  input: { song_id: string; action: SwipeAction; deck_position: number },
+  input: {
+    song_id: string;
+    action: SwipeAction;
+    deck_position: number;
+  },
   options: { simulateFailure?: boolean } = {},
 ): Promise<SwipeResult> {
-  if (DISCOVERY_MOCKS_ENABLED) {
+  if (SWIPE_MOCKS_ENABLED) {
     await randomMockDelay();
+
     if (options.simulateFailure) {
-      return { ok: false, error: "service_unavailable" };
+      return {
+        ok: false,
+        error: "service_unavailable",
+      };
     }
+
     return {
       ok: true,
       data: {
@@ -174,19 +230,27 @@ export async function postSwipe(
     const response = await fetch("/api/v1/swipe", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(input),
     });
 
     if (response.ok) {
-      return { ok: true, data: await response.json() };
+      return {
+        ok: true,
+        data: await response.json(),
+      };
     }
+
     if (response.status === 401) {
       return { ok: false, error: "unauthorized" };
     }
+
     if (response.status >= 500) {
       return { ok: false, error: "service_unavailable" };
     }
+
     return { ok: false, error: "unknown" };
   } catch {
     return { ok: false, error: "service_unavailable" };
