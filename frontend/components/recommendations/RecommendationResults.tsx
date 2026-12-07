@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/Button";
 import { LoadingStack } from "@/components/ui/LoadingStack";
 import { Surface } from "@/components/ui/Surface";
 
@@ -10,10 +12,7 @@ import {
   type RecommendationResult,
 } from "@/lib/recommendations";
 
-import type {
-  RecommendationItem,
-} from "@/types/api";
-
+import type { RecommendationItem } from "@/types/api";
 
 function recommendationErrorMessage(
   result: RecommendationResult,
@@ -34,25 +33,15 @@ function recommendationErrorMessage(
   }
 }
 
-
 function formatMatch(score: number): string {
   return `${Math.round(score * 100)}% match`;
 }
 
-
 export function RecommendationResults() {
-  const [items, setItems] =
-    useState<RecommendationItem[]>([]);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [error, setError] =
-    useState("");
-
-  const [retryCount, setRetryCount] =
-    useState(0);
-
+  const [items, setItems] = useState<RecommendationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     async function loadRecommendations() {
@@ -65,18 +54,15 @@ export function RecommendationResults() {
 
       if (!result.ok) {
         setItems([]);
-        setError(
-          recommendationErrorMessage(result),
-        );
+        setError(recommendationErrorMessage(result));
         return;
       }
 
       setItems(result.data.items);
     }
 
-      void loadRecommendations();
+    void loadRecommendations();
   }, [retryCount]);
-
 
   if (loading) {
     return (
@@ -99,8 +85,7 @@ export function RecommendationResults() {
     );
   }
 
-
-    if (error) {
+  if (error) {
     return (
       <Surface
         as="section"
@@ -115,17 +100,18 @@ export function RecommendationResults() {
           {error}
         </p>
 
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="md"
           onClick={() => setRetryCount((count) => count + 1)}
-          className="w-fit rounded-full bg-olive px-4 py-2 font-medium text-white"
+          className="w-fit"
         >
           Try Again
-        </button>
+        </Button>
       </Surface>
     );
   }
-
 
   if (items.length === 0) {
     return (
@@ -145,7 +131,6 @@ export function RecommendationResults() {
       </Surface>
     );
   }
-
 
   return (
     <section
@@ -173,7 +158,6 @@ export function RecommendationResults() {
     </section>
   );
 }
-
 
 function RecommendationCard({
   item,
