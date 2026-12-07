@@ -50,6 +50,9 @@ export function RecommendationResults() {
   const [error, setError] =
     useState("");
 
+  const [retryCount, setRetryCount] =
+    useState(0);
+
 
   useEffect(() => {
     async function loadRecommendations() {
@@ -71,8 +74,8 @@ export function RecommendationResults() {
       setItems(result.data.items);
     }
 
-    void loadRecommendations();
-  }, []);
+      void loadRecommendations();
+  }, [retryCount]);
 
 
   if (loading) {
@@ -97,7 +100,7 @@ export function RecommendationResults() {
   }
 
 
-  if (error) {
+    if (error) {
     return (
       <Surface
         as="section"
@@ -111,6 +114,14 @@ export function RecommendationResults() {
         <p className="text-[16px] leading-6 text-olive/70">
           {error}
         </p>
+
+        <button
+          type="button"
+          onClick={() => setRetryCount((count) => count + 1)}
+          className="w-fit rounded-full bg-olive px-4 py-2 font-medium text-white"
+        >
+          Try Again
+        </button>
       </Surface>
     );
   }
