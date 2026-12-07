@@ -1,16 +1,12 @@
 
-"""Database-backed graph-based music discovery service.
-
-Connects the MusicVault database to the inherited graph traversal
-and recommendation ranking algorithms.
-"""
+"""Database-backed graph-based music discovery service."""
 
 from __future__ import annotations
 
 import uuid
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy.orm import Session
 
@@ -104,8 +100,6 @@ def build_catalog_artists(
 
     top_tags = {}
 
-    # Tags are already ordered by weight in the query layer.
-    # Keep the highest-ranked tag for each artist.
     for tag in inputs.tags:
         top_tags.setdefault(
             str(tag.artist_id),
@@ -134,9 +128,6 @@ def build_catalog_tracks(
     tracks = []
 
     for song in songs:
-
-        # Songs without artist credits cannot participate
-        # in graph-based discovery.
         if not song.artist_credits:
             continue
 
@@ -175,7 +166,6 @@ def build_user_seeds(
         if preference.preference_type in ("disliked", "skipped")
     }
 
-    # Translate song preferences into artist preferences.
     for preference in inputs.preferences:
 
         artist_ids = {
@@ -192,7 +182,6 @@ def build_user_seeds(
         elif preference.preference_type == "disliked":
             disliked_artists.update(artist_ids)
 
-    # Preserve the ranking of the user's listening history.
     for entry in inputs.top_songs:
 
         if entry.song_id in excluded_song_ids:
@@ -233,7 +222,6 @@ def build_exclusions(
         if preference.preference_type in ("disliked", "skipped")
     }
 
-    # Avoid recommending songs already used as taste seeds.
     excluded.update(
         str(song.id)
         for song in inputs.recommendations.seeds
@@ -243,7 +231,47 @@ def build_exclusions(
 
 
 # =========================================================
-# 7. Discovery Engine
+# 7. Optional Artist Exploration
+# =========================================================
+
+def apply_artist_seed(
+    seeds: UserSeeds,
+    seed: str | None,
+    artists: dict[str, Artist],
+) -> UserSeeds:
+    """Focus discovery on an explicitly selected artist."""
+
+    if seed is None:
+        return seeds
+
+    prefix = "artist:"
+
+    if not seed.startswith(prefix):
+        raise ValueError("seed must use the artist:<uuid> format")
+
+    try:
+        artist_id = str(uuid.UUID(seed[len(prefix):]))
+
+    except ValueError as exc:
+        raise ValueError("Invalid seed artist ID") from exc
+
+    if artist_id not in artists:
+        raise ValueError("Seed artist not found")
+
+    # Focus graph traversal on the selected artist while
+    # preserving the user's positive and negative feedback.
+    return replace(
+        seeds,
+        saved_artists=frozenset({artist_id}),
+        top_track_artists=(),
+        liked_artists=(
+            seeds.liked_artists | seeds.saved_artists
+        ),
+    )
+
+
+# =========================================================
+# 8. Discovery Engine
 # =========================================================
 
 def generate_discovery(
@@ -251,35 +279,42 @@ def generate_discovery(
     user_id: uuid.UUID,
     limit: int = 20,
     time_range: str = "medium_term",
+    exclude: set[str] | None = None,
+    seed: str | None = None,
 ) -> DiscoveryResult:
     """Generate personalized graph-based song recommendations."""
 
     if limit < 1 or limit > 100:
         raise ValueError("limit must be between 1 and 100")
 
-    # Retrieve database-backed algorithm inputs.
     inputs = get_discovery_inputs(
         db,
         user_id,
         time_range,
     )
 
-    # Construct the artist graph.
+    artists = {
+        str(artist.id): artist
+        for artist in inputs.artists
+    }
+
     edges = build_edges(inputs)
     graph = build_graph(edges)
 
-    # Construct personalized user interests.
     seeds = build_user_seeds(inputs)
 
-    # Construct catalog artist metadata.
+    seeds = apply_artist_seed(
+        seeds,
+        seed,
+        artists,
+    )
+
     catalog_artists = build_catalog_artists(inputs)
 
-    # Construct candidate tracks.
     catalog_tracks = build_catalog_tracks(
         inputs.recommendations.candidates
     )
 
-    # Construct audio and genre preference inputs.
     seed_features = [
         build_track_features(song)
         for song in inputs.recommendations.seeds
@@ -287,7 +322,9 @@ def generate_discovery(
 
     exclusions = build_exclusions(inputs)
 
-    # Execute the inherited graph-based ranking algorithm.
+    if exclude:
+        exclusions.update(exclude)
+
     items = rank_deck(
         graph=graph,
         seeds=seeds,
@@ -298,15 +335,9 @@ def generate_discovery(
         exclude=exclusions,
     )
 
-    # Preserve metadata for API response construction.
     songs = {
         str(song.id): song
         for song in inputs.recommendations.candidates
-    }
-
-    artists = {
-        str(artist.id): artist
-        for artist in inputs.artists
     }
 
     return DiscoveryResult(
