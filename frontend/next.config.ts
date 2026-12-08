@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // The app is served from 127.0.0.1 (Spotify rejects localhost redirect URIs),
+  // so the dev server must accept that origin or the client JS never loads.
+  allowedDevOrigins: ["127.0.0.1"],
   images: {
     remotePatterns: [
       {
